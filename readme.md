@@ -1,0 +1,1 @@
+Merke dir eine Zahl aus einer vom Computer vorgegebenen Gruppe. Dann klicke auf «start» (oder ENTER-Taste). Der Computer wird dir anschliessend mehrmals eine Auswahl zeigen und fragen, ob du deine gemerkte Zahl siehst. Antworte, indem du auf «Ja» oder «Nein» klickst. Du darfst dich höchstens einmal irren. Am Schluss sagt dir der Computer, welche Zahl du dir gemerkt hast. 
