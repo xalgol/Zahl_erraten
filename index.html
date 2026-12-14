@@ -1,0 +1,1430 @@
+<!DOCTYPE html "-//W3C//DTD XHTML 1.0 Strict//DE" 
+	 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="de">
+<head>
+	<meta charset="utf-8" />
+	<meta name="© Copyright 2021" content="sfs-witikon.ch by SKI Sir Kurtchen Informatics" />
+	<meta name="Autor" content="Jörg Zurkirchen" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>Gedachte Zahl erraten</title>
+	<style>
+	/*.blinking{
+    animation:blinkingText 1.2s infinite;
+	}
+	*/
+	/*
+	@keyframes blinkingText{
+    0%{     color: #00F; }
+    49%{    color: #F00; }
+    60%{    color: transparent; }
+    99%{    color: transparent; }
+    100%{   color: #000; }
+	}
+	*/
+	
+	/*
+	.button {
+		background-color: #FFFFFF; 
+		border: none;
+		color: #000000;
+		padding: 10px 5px;
+		text-align: center;
+		font-weight: bold;
+		vertical-align: middle;
+		text-decoration: none;
+		display: inline-block;
+		font-size: 16px;
+		/*size: 10;* /
+		margin: 0px 2px;
+		cursor: pointer;		
+	}
+	*/
+	</style>
+	
+	<!-- script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script -->
+	<!-- script src="jquery-3.5.1.min.js" </script -->
+	<!-- script src="../jquery-3.5.1.slim.js" -->
+	
+	<!--
+	
+	Hamming Code (4,7)
+	******************
+	= one error correcting code
+	
+	Ein Codewort hat 4 Datenbits und 3 Prüfbits.
+	Somit gibt es 2^4 = 16 verschiedene Codewörter.
+	Ein falsches bit wird erkannt und automatisch korrigiert.
+	Das falsche bit kann in den Datenbits oder in den Prüfbits sein.
+	
+	Die 7 bits sollen von n = 1 bis 7 (= binär 001 bis 111) nummeriert werden.
+	Die Datenbits sind auf Position 3, 5, 6 und 7
+	und die Prüfbits auf Position 1, 2 und 4.
+	Ein 1-bit auf Position n hat den binären Wert n.
+	Die Prüfbits sind so gewählt, dass die Summe 
+	[a] bits 1 + 3 + 5 + 7 = ungerade
+	[b] bits 2 + 3 + 6 + 7 = ungerade
+	[c] bits 4 + 5 + 6 + 7 = ungerade
+	sein muss.
+	
+	Beispiel:
+		Codewort = 13 = 1 0 1 1:  3 = 1; 5 = 1; 6 = 0; 7 = 1
+		Prüfbits:                 1 = 0; 2 = 1; 4 = 1
+		ergibt Codewort 0 1 1 1 1 0 1
+		                1 2 3 4 5 6 7
+						
+		Die Fehlerposition ergibt sich als Summe der [a] bis [c] (1, 2, 4), deren Summe [a] bis [c] gerade ist.
+		
+		Beispiel:
+		Codewort = 0 1 1 1 0 0 1
+		           1 2 3 4 5 6 7
+		[a=1] Pos. 1+3+5+7 = 2 = gerade   -> 1· 1
+		[b=2] Pos. 2+3+6+7 = 3 = ungerade -> 0· 2
+		[c=4] Pos. 4+5+6+7 = 2 = gerade   -> 1· 4
+		Fehler auf Pos. (1 + 0 + 4) = 5!
+		bit 5 korrigiert ergibt Codewort 0 1 1 1 1 0 1 ergibt Datenbits 1 1 0 1 -> 13 (1011).
+		Es wird automatisch entweder ein Datenbit oder ein Prüfbit korrigiert.
+		
+	-->
+	
+	<script>
+		var t;
+
+		document.onkeydown = function(e){
+			switch(e.keyCode){
+				case 74: /*j*/  if(run>0 && run<=7) yes(run); break;
+				
+				case 78: /*n*/  if(run>0 && run<=7) no(run);  break;
+				
+				case 79: /*o*/  break;
+				
+				case 83: /*s*/
+				case 32: /*Space Bar*/
+				case 13: /*Enter*/ if(run==0) step1(1); break;
+				
+				case 80: /*p*/  testcol(); break;
+				
+				case 69: /*e*/  start(); break;
+				
+				case 87: /*w*/
+				case 81: /*q*/  step1(0); break;
+				
+				case 8:  /*backspace*/ 
+				case 37: /*left arrow*/
+				case 46: /*del*/
+				case 27: /*esc*/
+				case 90: /*z*/	if(run>0) step1(run-1); break;
+				
+				case 67: /*c*/  if(run==0 || run>7) 
+								location.assign("https://www.sfs-witikon.ch/gehirntraining");
+									/*window.history.go(-2);*/
+								break;
+			/*	
+				case 49: /*1* /
+				case 97: /*num 1* /  */
+				
+				default: break;
+			}
+		}
+	
+	var aa	  = new Array(17),  /* selected numbers 1..16 from the range 10..99 */
+		u	  = [0],			/* 1..99 : 1 = free, 0 = used */
+		acol  = new Array(17),	/* rgb for color */
+		abcol = new Array(17),	/* rgb for background-color */
+		da	  = [[0]];	/* displayed numbers on panel 1..7 */
+		
+		/*				1	2	3	4	5	6	7	8	9	10	11	12	13	14	15	16
+		
+			1	001		1	0	0	1	1	0	0	1	0	1	1	0	0	1	1	0
+			2	010		1	0	1	0	0	1	0	1	0	1	0	1	1	0	1	0
+			3	011		0	1	0	1	0	1	0	1	0	1	0	1	0	1	0	1
+			4	100		1	1	0	0	0	0	1	1	0	0	1	1	1	1	0	0
+			5	101		0	0	1	1	0	0	1	1	0	0	1	1	0	0	1	1
+			6	110		0	0	0	0	1	1	1	1	0	0	0	0	1	1	1	1
+			7	111		0	0	0	0	0	0	0	0	1	1	1	1	1	1	1	1
+		*/
+		
+		da = [[0, 0, 0, 0, 0,  0,  0,  0,  0],
+			  [0, 1, 4, 5, 8, 10, 11, 14, 15],
+			  [0, 1, 3, 6, 8, 10, 12, 13, 15],
+			  [0, 2, 4, 6, 8, 10, 12, 14, 16],
+			  [0, 1, 2, 7, 8, 11, 12, 13, 14],
+			  [0, 3, 4, 7, 8, 11, 12, 15, 16],
+			  [0, 5, 6, 7, 8, 13, 14, 15, 16],
+			  [0, 9,10,11,12, 13, 14, 15, 16]];
+	var df = [[0, 0, 0, 0, 0,  0,  0,  0,  0],	/* wrong numbers for alternative suggestion */
+			  [0, 2, 3, 6, 7,  9, 12, 13, 16],
+			  [0, 2, 4, 5, 7,  9, 11, 14, 16],
+			  [0, 1, 3, 5, 7,  9, 11, 13, 15],
+			  [0, 3, 4, 5, 6,  9, 10, 15, 16],
+			  [0, 1, 2, 5, 6,  9, 10, 13, 14],
+			  [0, 1, 2, 3, 4,  9, 10, 11, 12],
+			  [0, 1, 2, 3, 4,  5,  6,  7,  8]];
+	var ff = [0];				/* counting wrong selections */
+	var ccol = new Array(100),	/* rgc for color */
+		cbcol = new Array(100);	/* rgb for background-color */
+	let cc = [[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0]];	/* cc: 6 selected numbers for every panel */
+	var dd = [],	/* results 1 / 0 for yes / no */
+		ee = [];
+	var q3 = 2 * cellsize, /* valid for case 0*/
+		q2 = 3 * cellsize, /* for cases 1..7  */
+		q  = 6 * cellsize;
+		q31 = q3,
+		q32 = 2 * q3,
+		q33 = q,
+		q34 = 4 * q3,
+		q35 = 5 * q3;
+		q36 = 6 * q3;
+		
+		fsize = ' font-size:' + q3 + 'pt;';
+		
+	var cell, side, cellsize;
+				/* pp: number positions for every panel */
+	let pp = [[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[8,0],
+			  [9,0],[10,0],[11,0],[12,0],[13,0],[14,0],[15,0],[16,0]];	
+			  
+	var neinja = ["«Nein»", "«Ja»"];
+	var run = 0;
+	
+	/*****************************************************************/
+	
+	function testcol(){
+		var i, j, k, r, w, h, fs, fs2, t;
+		var w  = window.innerWidth,
+			 h  = window.innerHeight;
+		
+		r  = Math.min(Math.floor(w/17),Math.floor((h-120)/7));
+		fs = Math.floor(r/3); fs2 = fs/2-1;
+		
+		document.getElementById("p2").innerHTML = "";
+		document.getElementById("p3").innerHTML = "";
+		
+		t  = '<table style="border-collapse:collapse; border:0 solid #000000; ' +
+				'text-align:center; ' +
+				'vertical-align:middle; padding:0; margin-left:auto; margin-right:auto; ' +
+				'font-size:' + fs + 'pt; font-weight:600;">' +
+				'<tr style="padding:0; margin:0; border:0;">';
+		
+		for(i=1;i<100;i++){
+			t += '<td style="width:' + r + 'px; height:' + r + 'px; border-radius:50%; ' +
+				  'background-color:rgb(' + cbcol[i] + 
+				  '); color:rgb(' + ccol[i] + '); font-size:' + fs + 'pt;">' + i + '</td>';
+			console.log(i + " \t" + cbcol[i] + " \t" + ccol[i]);
+			if(i%15==0 || i==99){
+				t += '</tr><tr style="padding:0; margin:0; border:0 0 1px 0; ' +
+					  'font-size:' + fs2 + 'pt; font-weight:500;">';
+				for(j=Math.floor((i-1)/15)*15+1; j<=i; j++){
+					t += '<td>' + cbcol[j] + '<br />' + ccol[j] + '</td>';
+				}
+				t += '</tr>';
+				if(i<99) t += '<tr style="padding:0; margin:0; border:0;">';
+			}
+		}
+		t += '</table>';
+		/*console.log(t);*/
+		document.getElementById("p1").innerHTML = t;
+		/*console.log(t);*/
+	}
+	
+	function check(){
+		var i, j, k, e1, e2, e4, e, sol, t1, t, g2, g3,
+			gg = [[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0]];
+		for(i=1;i<8;i++) {ee[i] = dd[i]}
+		j = ee[1] + ee[2] + ee[3] + ee[4] + ee[5] + ee[6] + ee[7];
+		if(j==0 || j==7){
+				t1 = "Immer nur mit " + neinja[ee[1]] + " zu antworten ist keine Option!";
+				document.getElementById("p1").innerHTML = t1;
+				document.getElementById("p2").innerHTML = "";
+				
+				t1 = '<div>' +
+					'<input type="submit" value="ne&#818;u" onclick="start()" ' +
+						'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" /> &nbsp; ' +
+					'<input type="submit" value="w&#818;iederholen" onclick="step1(0)" ' +
+						'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" /> &nbsp; ' +
+					'<input type="submit" value="sc&#818;hliessen" onclick="closeWindow()" ' +
+						'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" />' +
+					'</div>';
+			
+				document.getElementById("p3").innerHTML = t1;
+				return;
+		}
+		
+		e1 = (ee[1] + ee[3] + ee[5] + ee[7] + 1) % 2;
+		e2 = (ee[2] + ee[3] + ee[6] + ee[7] + 1) % 2;
+		e4 = (ee[4] + ee[5] + ee[6] + ee[7] + 1) % 2;
+		e  = 4*e4 + 2*e2 + e1;
+		if(e>0){ee[e] = 1 - ee[e]}
+		sol = cc[0][ee[3] + 2*ee[5] + 4*ee[6] + 8*ee[7] + 1];
+		
+		t1 = 'Du hast dir diese Zahl gedacht:<br />' +
+			'<table style="border-collapse:collapse; border:0px solid #000000; text-align:center; ' +
+				'vertical-align:middle; padding:0; margin-left:auto; margin-right:auto; ' + 
+				'width:' + q + 'px; height:' + q + 'px; font-size:' + q3 + 'pt; font-weight:600;">' +
+			'<tr style="padding:0; margin:0; border:0;">' +
+			'<td colspan="3" rowspan="3" style="' +
+				'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="e1"></td>' +
+			'</tr></table>';
+		
+		document.getElementById("p1").innerHTML = t1;
+		document.getElementById("p1").style.textAlign = "center";
+		
+		j = sol;
+		document.getElementById("e1").style.backgroundColor = "rgb(" + cbcol[j] + ")";
+		document.getElementById("e1").style.color = "rgb(" + ccol[j] + ")";
+		document.getElementById("e1").innerHTML = j;
+		
+		document.getElementById("p2").innerHTML = "";
+		document.getElementById("p3").innerHTML = "";
+		
+		/** /
+		alert("e=" + e + "=" + ee[1] + " " + ee[2] + " " + ee[3] + " " + ee[4] + " " + 
+			  ee[5] + " " + ee[6] + " " + ee[7] +
+			  ", sol=" + sol);
+		/**/
+		
+		if(e>0) {
+			t1 += 'Dabei hast du dich bei der folgenden Gruppe geirrt und mit ' +
+				neinja[dd[e]] + " statt " + neinja[ee[e]] + " geantwortet:";
+			
+			document.getElementById("p1").innerHTML = t1;
+			
+			document.getElementById("e1").style.backgroundColor = "rgb(" + cbcol[j] + ")";
+			document.getElementById("e1").style.color = "rgb(" + ccol[j] + ")";
+			document.getElementById("e1").innerHTML = j;
+		
+			layout(e);
+			show(e);
+		}
+		
+		t1 = '<div>' +
+				'<input type="submit" value="ne&#818;u" onclick="start()" ' +
+					'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" /> &nbsp; ' +
+				'<input type="submit" value="w&#818;iederholen" onclick="step1(0)" ' +
+					'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" /> &nbsp; ' +
+				'<input type="submit" value="sc&#818;hliessen" onclick="closeWindow()" ' +
+					'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" />' +
+			 '</div>';
+		
+		document.getElementById("p3").innerHTML = t1;
+		
+		/** /
+		alert("e=" + e + "=" + ee[1] + " " + ee[2] + " " + ee[3] + " " + ee[4] + " " + 
+			  ee[5] + " " + ee[6] + " " + ee[7] +
+			  ", sol=" + sol);
+		/**/
+		
+		/* proposition for 2 or 3 wrong answers */
+		for(i=1;i<=16;i++) ff[i] = 0;		/* count wrong answers for numbers 1...16 */
+		for(i=0;i<=7;i++)  gg[i][0] = 0;	/* numbers for i wrong answers */
+		
+		for(j=1;j<=7;j++){
+			if(dd[j]==0) {for(k=1;k<=8;k++) ff[da[j][k]]++;}
+			else 		 {for(k=1;k<=8;k++) ff[df[j][k]]++;}
+		}
+		
+		t = "";
+		for(j=0;j<=7;j++){
+			t += "\n" + j + ": ";
+			for(k=1;k<=16;k++) {
+				if(ff[k]==j) {
+					t += cc[0][k] + " ";
+					i = gg[j][0] + 1;
+					gg[j][0] = i;
+					gg[j][i] = cc[0][k];
+				}
+			}
+		}
+		/*alert(t);*/
+		
+		if(e>0){
+			g2 = gg[2][1];
+			for(i=2;i<=gg[2][0];i++) {g2 += ", "; g2 += gg[2][i];}
+			t = '<br /><span style="font-size:12pt;">' +
+				'Wenn diese Zahl nicht stimmt, hast du eventuell zweimal falsch geantwortet ' +
+				'und dir eine dieser ' + gg[2][0] + ' Zahlen gemerkt:<br />' + g2;
+			document.getElementById("p3").innerHTML += t;
+		}
+		else {
+			g3 = gg[3][1];
+			for(i=2;i<=gg[3][0];i++) {g3 += ", "; g3 += gg[3][i];}
+			t = '<br /><span style="font-size:12pt;">' +
+				'Wenn diese Zahl nicht stimmt, hast du dir vielleicht die Zahl ' +
+				 gg[7][1] + ' gemerkt und absichtlich immer falsch getippt!</span>';			
+			document.getElementById("p3").innerHTML += t;
+		}
+	}
+	
+	function yes(n){
+		if(n==0) return;
+		dd[n] = 1;
+		run = n+1;
+		if(n>=7) {check(); return;}
+		step1(n+1);
+	}
+	
+	function no(n){
+		if(n==0) return;
+		dd[n] = 0;
+		run = n+1;
+		if(n>=7) {check(); return;}
+		step1(n+1);
+	}
+	
+	function show(n){
+		var i, j;
+		for(i=1;i<=16;i++){
+			j = cc[n][i];
+			document.getElementById("c" + pp[n][i]).style.backgroundColor = "rgb(" + cbcol[j] + ")";
+			document.getElementById("c" + pp[n][i]).style.color = "rgb(" + ccol[j] + ")";
+			document.getElementById("c" + pp[n][i]).innerHTML = j;
+		}
+	}
+	
+	function start(){
+		var i, j, k, k1, k2, k3, n, s, rev, m1, m2, m3, d;
+		var cr, cg, cb, 	/* red, green, blue */
+			bcr, bcg, bcb; 	/* background-colors */
+		
+		/* each number 1..99 has a unique color & background color
+			which are recalculated at every start() */
+		
+		/* colors used: 0, 64, 128, 192, 255 each for r, g, b */
+		/* 5 * 5 * 5 - 1 = 124 different colors (from 0 = black; 124 = white not used) */
+		
+		for(i=0;i<=125;i++) u[i] = 1;	/* 1 = unused; 0 = used */
+		u[1] = u[5] = u[25] = u[124] = u[124-1] = u[124-5] = u[124-25] = 0;
+		
+		for(i=1;i<=99;i++){	/* define colors for numbers i=1...99 */
+			j = Math.floor(Math.random() * (118-i));
+			n = -1;
+			for(k3=0;n<j;k3++) {n += u[k3]}
+			k3--; k = k3;
+			u[k3] = 0;	/* color used */
+			/* converting k3 to {k3, k2, k1} with k3, k2, k1 = (0...4)*64= (0...255) */
+			k1 = k3 % 5;
+			k3 = (k3-k1)/5;
+			k2 = k3 % 5;
+			k3 = (k3-k2)/5;
+			
+			/** /
+			t = "color for i=" + i + ": k=" + k + "=" + k3 + "," + k2 + "," + k1;
+			console.log(t);
+			if(k>213 || k<2) console.log("***************");
+			/**/
+			
+			s  = k1 + k2 + k3;
+			m1 = Math.min(k1,k2,k3);
+			m3 = Math.max(k1,k2,k3);
+			m2 = s - m1 - m3;
+			d  = m3 - m1;
+			
+			bcr = (k1==4) ? 255 : 64 * k1;
+			bcg = (k2==4) ? 255 : 64 * k2;
+			bcb = (k3==4) ? 255 : 64 * k3;
+			
+			if(s>6){
+				cr  = (bcr<=128) ? 255 : 0;
+				cg  = (bcg<=128) ? 255 : 0;
+				cb  = (bcb<=128) ? 255 : 0;
+			}
+			else{
+				cr  = (bcr<128) ? 255 : 0;
+				cg  = (bcg<128) ? 255 : 0;
+				cb  = (bcb<128) ? 255 : 0;
+			}
+			
+			if(d>0){
+				if(s<5){
+					cr = (k1==m3) ? 160 : 255;
+					cg = (k2==m3) ? 160 : 255;
+					cb = (k3==m3) ? 160 : 255;
+				} else 
+				if(s>7){
+					cr = (k1==m1) ? 96 : 0;
+					cg = (k2==m1) ? 96 : 0;
+					cb = (k3==m1) ? 96 : 0;
+				}
+			} else{
+				switch(k1) {
+					case 0: cr = cg = 255; cb = 0; break;
+					case 1: cb = cg = 255; cr = 0; break;
+					case 2: cr = cg = cb = 255; break;
+					case 3: cr = cg = cb = 0; break;
+					default: break;
+				}
+			}
+			
+			if(bcr==0   && bcg==128 && bcb==192) cg = 128; else
+			if(bcr==0   && bcg==192 && bcb==64)  cg = 192; else
+			if(bcr==0   && bcg==255 && bcb==0)   cr = cg = cb = 64; else
+			if(bcr==64  && bcg==128 && bcb==192){cg = 255; cb = 128;} else
+			if(bcr==64  && bcg==128 && bcb==128){cr = cg = 255; cb = 0;} else
+			if(bcr==64  && bcg==192 && bcb==64)	{cr = cg = 255; cb = 0;} else
+			if(bcr<=64  && bcg==192 && bcb==0)	 cr = cg = cb = 255; else
+			if(bcr==128 && bcg==128 && bcb==64) {cr = 255; cg = 160;} else
+			if(bcr==128 && bcg==192 && bcb==128){cr = cb = 128; cg = 0;}
+			
+			/** /
+			if(bcr==64  && bcg==192 && bcb==0)	 cb = 0;
+			if(bcr==0   && bcg==192 && bcb<=64)	 cb = 0;
+			if(bcr==0   && bcg==192 && bcb==128) cg = cb = 255;
+			if(bcr==64  && bcg==128 && bcb==192) cb = 255;
+			if(bcr==128 && bcg==128 && bcb<=64)	 cr = 255;
+			if(bcr==64  && bcg==64  && bcb==64)	 cr = 0;
+			if(bcr==0   && bcg==192 && bcb==0)   cg = 255;
+			if(bcr==0   && bcg==128 && bcb==128) cg = cb = 255;
+			if(bcr==64  && bcg==0   && bcb==128) cb = 255;
+			if(bcr==64  && bcg==128 && bcb==128) cg = cb = 255; 
+			if(bcr==64  && bcg==128 && bcb==255) cg = cb = 255;
+			if(bcr==128 && bcg==128 && bcb==64) {cr = cg = 255; cb = 0;}
+			if(bcr==64  && bcg==192 && bcb==64)  cg = 255;
+			/***/
+			
+			ccol[i]  =  cr + "," +  cg + "," +  cb;
+			cbcol[i] = bcr + "," + bcg + "," + bcb;
+		}
+		
+		/* now, define 16 random numbers in the range 10..99 picked from u[] */
+		for(i=1;i<=99;i++) u[i] = 1;	/* 0 = used; 1 = unused */
+		
+		for(i=1;i<=16;i++){
+			j = Math.floor(Math.random() * (91-i)) + 1;
+			n = 0;
+			for(k=10;n<j;k++) n += u[k];
+			k--;
+			u[k] = 0;
+			aa[i] = k;
+			cc[0][i] = k;
+			abcol[i] = cbcol[k];
+			acol[i]  = ccol[k];
+		}
+		console.log(aa.toString().slice(1));
+		for(i=1;i<=16;i++) 
+			console.log(i + " " + aa[i] + " \t" + abcol[i] + " \t" + acol[i]);
+		
+		var w  = window.innerWidth,
+			h  = window.innerHeight,
+			v  = -Math.floor(-3200/w);	/* Anzahl Zeilen für den Einleitungstext; aufgerundet */
+		var tab = "\t";
+		
+		/* for every layout (k=1...7) define 8 numbers from c[0][*] plus 8 other numbers (1...99) */
+		for(i=1;i<100;i++) {u[i] = 1}
+		for(i=1;i<=16;i++) {u[aa[i]] = 0}
+		
+		for(k=1;k<=7;k++) {
+			for(j=1;j<=8;j++) {
+				k1 = da[k][j];
+				k2 = aa[k1];
+				cc[k][j] = k2;
+			}
+			for(i=9;i<=16;i++){
+				j = Math.floor(Math.random() * (100-8*k-i)) + 1;
+				n = 0;
+				for(k1=1;n<j;k1++) n += u[k1];
+				k1--;
+				u[k1] = 0;
+				cc[k][i] = k1;
+			}
+		}
+		
+		/* for every panel, define positions of the 16 numbers (go to c1 thru c16!) */
+		
+		for(k=0;k<=7;k++) {
+			for(i=1;i<=100;i++) {u[i] = 1}
+			for(i=1;i<=16;i++) {
+				j = Math.floor(Math.random() * (17-i)) + 1;
+				n = 0;
+				for(k1=1;n<j;k1++) n += u[k1];
+				k1--;
+				u[k1] = 0;
+				pp[k][i] = k1;
+			}
+			/** /
+			t = "pp[" + k + "]=";
+			for(i=1;i<=16;i++) {t += pp[k][i] + " "}
+			console.log(t);
+			/**/
+		}
+		
+		cellsize = Math.min(Math.floor(w/36),Math.floor((h-250-v*15)/24));
+		q3 = 2 * cellsize; /* valid for case 0*/
+		q2 = 3 * cellsize; /* for cases 1..7  */
+		q  = 6 * cellsize;
+		q31 = q3;
+		q32 = 2 * q3;
+		q34 = 4 * q3;
+		q35 = 5 * q3;
+		q36 = 6 * q3;
+		
+		fsize = ' font-size:' + q3 + 'pt;',
+		
+		cell = '<td style="width:' + q + 'px; height:4px; font-size: 2pt;"></td>';
+		side = '<td style="width:4px; height:' + q31 + 'px; font-size: 2pt;"></td>';
+		
+		console.log("q2=" + q2 + ", q3=" + q3 + ", q=" + q + ", window=" + w + "·" + h);
+		run = 0;
+		step1(0);
+	}
+	
+	function step1(num){
+		/*alert("num=" + num);*/
+		if(num<0) return;
+		layout(num);
+		show(num);
+		text(num);
+		run = num;
+	}
+	
+	function text(num){
+		if(num==0){
+			t = '<p style="font-size:12pt; text-align:justify;">Merk dir eine Zahl aus der folgenden Gruppe. ' +
+				'Dann klicke auf <span style="border:1px solid black;">&nbsp;start&nbsp;</span> (oder ENTER-Taste). ' +
+				'Der Computer wird dir anschliessend mehrmals eine Auswahl zeigen und fragen, ' +
+				'ob du deine gemerkte Zahl siehst. ' +
+				'Antworte mit <span style="border:1px solid black;">&nbsp;Ja&nbsp;</span> oder ' +
+				'<span style="border:1px solid black;">&nbsp;Nein&nbsp;</span>. ' +
+				'Du darfst sich höchstens <i>einmal</i> irren. ' +
+				'Am Schluss sagt dir der Computer, welche Zahl du dir gemerkt hast. ' +
+				'Mit <span style="border:1px solid black;">&nbsp;neu&nbsp;</span> '+
+				'brichst du das jetzige Spiel ab und startest ein neues. ' +
+				'Statt in das Feld zu klicken, kannst du den unterstrichenen Buchstaben eingeben.' +
+				'</p>';
+				
+			document.getElementById("p1").innerHTML = t;
+		
+			t = '<div>' +
+				'<input type="submit" value="s&#818;tart" onclick="step1(1)" ' +
+					'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" /> &nbsp; ' +
+				'<input type="submit" value="ne&#818;u" onclick="start()" ' +
+					'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" /> &nbsp; ' +
+				'<input type="submit" value="sc&#818;hliessen" onclick="closeWindow()" ' +
+					'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" />' +
+				'</div>';
+			
+			document.getElementById("p3").innerHTML = t;
+		}
+		else{
+			t = '<p>Kannst du deine gemerkte Zahl hier sehen?</p>';
+			
+			document.getElementById("p1").innerHTML = t;
+				
+			t = '<div>' +
+				'<input type="submit" value="j&#818;a" onclick="yes(' + num + ')" ' +
+					'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" /> &nbsp; ' +
+				'<input type="submit" value="n&#818;ein" onclick="no(' + num + ')" ' +
+					'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" /> &nbsp; ' +
+				'<input type="submit" value="z&#818;urück" onclick="step1(' + (num-1) + ')" ' +
+					'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" /> &nbsp; ' +
+				'<input type="submit" value="ne&#818;u" onclick="start()" ' +
+					'style="color:#000000; background-color:#CCCCCC; margin:0; font-size:14pt;" />' +
+				'</div>';
+				
+			document.getElementById("p3").innerHTML = t;
+		}
+	}
+	
+	function layout(num){
+		if(num>7){
+			t = "dd=" + dd[1] + " " + dd[2] + " " + dd[3] + " " + dd[4] + " " + dd[5] + " " + dd[6] + " " + dd[7];
+			alert(t);
+			check();
+			return;
+		}
+		
+		switch(num){
+			case 0:
+				t  = '<table style="border-collapse:collapse; border:0px solid #000000; text-align:center; ' +
+						'vertical-align:middle; padding:0; margin-left:auto; margin-right:auto; ' + 
+						'width:' + (18*q3+4) + 'px; height:' + (12*q3+4) + 'px;' +
+						'font-size:' + q3 + 'pt; font-weight:600;">' +
+				
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="5" style="width:' + q35 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c1"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c2"></td>' +
+					 '<td colspan="4" style="width:' + q34 + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="2" rowspan="3" style="width:' + q32 + 'px; height:' + q + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c3"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c4"></td>' +
+					 '<td rowspan="3" style="width:' + q31 + 'px; height:' + q + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c5"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c6"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c7"></td>' +
+					 '<td colspan="2" style="width:' + q32 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td style="width:' + q31 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c8"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c9"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c10"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c11"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="2" rowspan="3" style="width:' + q32 + 'px; height:' + q + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c12"></td>' +
+					 '<td style="width:' + q31 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="2" style="width:' + q32 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c13"></td>' +
+					 '<td rowspan="3" style="width:' + q31 + 'px; height:' + q + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c14"></td>' +
+					 '<td colspan="3" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c15"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c16"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0;">' +
+					 '<td colspan="5" rowspan="2" style="width:' + q35 + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="4" rowspan="2" style="width:' + q34 + 'px; height:' + q32 + 'px;"></td>' +
+					 side + '</tr>'+
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr>' + cell + cell + cell + cell + cell + cell + cell + cell + cell +
+							  cell + cell + cell + cell + cell + cell + cell + cell + cell +
+					 '<td style="width:4px; height:4px; font-size: 2pt;"></td>' +
+					 '</table>';
+					 
+				document.getElementById("p2").innerHTML = t;
+				
+				return;
+			break;
+			
+			case 1:
+				t  = '<table style="border-collapse:collapse; border:0px solid #000000; text-align:center; ' +
+						'vertical-align:middle; padding:0; margin-left:auto; margin-right:auto; ' + 
+						'width:' + (18*q3+4) + 'px; height:' + (11*q3+4) + 'px;' +
+						'font-size:' + q3 + 'pt; font-weight:600;">' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c1"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c2"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c3"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c4"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c5"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c6"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +					 
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="1" rowspan="3" style="width:' + q31 + 'px; height:' + q + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c7"></td>' +
+					 '<td colspan="1" rowspan="3" style="width:' + q31 + 'px; height:' + q + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c8"></td>' +
+					 '<td colspan="2" rowspan="3" style="width:' + q32 + 'px; height:' + q + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c9"></td>' +
+					 '<td colspan="1" rowspan="3" style="width:' + q31 + 'px; height:' + q + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c10"></td>' +
+					 '<td colspan="1" rowspan="3" style="width:' + q31 + 'px; height:' + q + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c11"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c12"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c13"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c14"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c15"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c16"></td>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +					 
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 					 
+					 '<tr>' + cell + cell + cell + cell + cell + cell + cell + cell + cell +
+							  cell + cell + cell + cell + cell + cell + cell + cell + cell +
+					 '<td style="width:4px; height:4px; font-size: 2pt;"></td>' +
+					 '</table>';
+				
+				document.getElementById("p2").innerHTML = t;
+			break;
+			
+			case 2:
+				t  = '<table style="border-collapse:collapse; border:0px solid #000000; text-align:center; ' +
+						'vertical-align:middle; padding:0; margin-left:auto; margin-right:auto; ' + 
+						'width:' + (18*q3+4) + 'px; height:' + (11*q3+4) + 'px;' +
+						'font-size:' + q3 + 'pt; font-weight:600;">' +
+				
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c1"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c2"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c3"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c4"></td>' +
+					 side + '</tr>' +
+					
+					'<tr style="padding:0; margin:0; border:0;">' +
+					  side + '</tr>' +
+					  
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c5"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c6"></td>' +
+					 side + '</tr>' +
+					 					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c7"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c8"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c9"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c10"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c11"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c12"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c13"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c14"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c15"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c16"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 side + '</tr>' +
+					 
+					 '<tr>' + cell + cell + cell + cell + cell + cell + cell + cell + cell +
+							  cell + cell + cell + cell + cell + cell + cell + cell + cell +
+					 '<td style="width:4px; height:4px; font-size: 2pt;"></td>' +
+					 '</table>';
+				
+				document.getElementById("p2").innerHTML = t;
+			break;
+			
+			case 3:
+				t = '<table style="border-collapse:collapse; border:0px solid #000000; text-align:center; ' +
+					 'vertical-align:middle; padding:0; margin-left:auto; margin-right:auto; ' + 
+					 'width:' + (18*q3+4) + 'px; height:' + (12*q3+4) + 'px;' +
+					 'font-size:' + q3 + 'pt; font-weight:600;">' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c1"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="width:' + q + 'px; height:' + q   + 'px;"></td>' +
+					 '<td colspan="3" rowspan="4" style="width:' + q + 'px; height:' + q34 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c2"></td>' +
+					 side + '</tr>' +
+					
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c3"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c4"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c5"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c6"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c7"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c8"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c9"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c10"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c11"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c12"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c13"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c14"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="4" style="width:' + q + 'px; height:' + q34 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c15"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="width:' + q + 'px; height:' + q   + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c16"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 					 
+					 '<tr>' + cell + cell + cell + cell + cell + cell + cell + cell + cell +
+							  cell + cell + cell + cell + cell + cell + cell + cell + cell +
+					 '<td style="width:4px; height:4px; font-size: 2pt;"></td>' +
+					 '</table>';
+				
+				document.getElementById("p2").innerHTML = t;
+			break;
+			
+			case 4:
+				t  = '<table style="border-collapse:collapse; border:0px solid #000000; text-align:center; ' +
+						'vertical-align:middle; padding:0; margin-left:auto; margin-right:auto; ' + 
+						'width:' + (18*q3+4) + 'px; height:' + (12*q3+4) + 'px;' +
+						'font-size:' + q3 + 'pt; font-weight:600;">' +
+				
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="2" rowspan="5" style="width:' + q32 + 'px; height:' + q35 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c1"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="1" rowspan="5" style="width:' + q31 + 'px; height:' + q35 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c2"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c3"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c4"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c5"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="1" rowspan="1" style="width:' + q31 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c6"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c7"></td>' +
+					 '<td colspan="2" rowspan="1" style="width:' + q32 + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c8"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c9"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c10"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c11"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="2" rowspan="1" style="width:' + q32 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c12"></td>' +
+					 '<td colspan="1" rowspan="1" style="width:' + q31 + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="2" rowspan="4" style="width:' + q32 + 'px; height:' + q34 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c13"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c14"></td>' +
+					 '<td colspan="1" rowspan="4" style="width:' + q31 + 'px; height:' + q34 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c15"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c16"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0;">' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 side + '</tr>'+
+					 
+					 '<tr style="padding:0; margin:0;">' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>'+
+					 
+					 '<tr>' + cell + cell + cell + cell + cell + cell + cell + cell + cell +
+							  cell + cell + cell + cell + cell + cell + cell + cell + cell +
+					 '<td style="width:4px; height:4px; font-size: 2pt;"></td>' +
+					 '</table>';
+				
+				document.getElementById("p2").innerHTML = t;
+			break;
+			
+			case 5:
+				t  = '<table style="border-collapse:collapse; border:0px solid #000000; text-align:center; ' +
+						'vertical-align:middle; padding:0; margin-left:auto; margin-right:auto; ' + 
+						'width:' + (18*q3+4) + 'px; height:' + (12*q3+4) + 'px;' +
+						'font-size:' + q3 + 'pt; font-weight:600;">' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="4" style="width:' + q + 'px; height:' + q34 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="width:' + q + 'px; height:' + q   + 'px;"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c1"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c2"></td>' +
+					 side + '</tr>' +
+					
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c3"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c4"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c5"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c6"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c7"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c8"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c9"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c10"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c11"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c12"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c13"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c14"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c15"></td>' +
+					 '<td colspan="3" rowspan="4" style="width:' + q + 'px; height:' + q34 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c16"></td>' +
+					 '<td colspan="3" rowspan="3" style="width:' + q + 'px; height:' + q   + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 					 
+					 '<tr>' + cell + cell + cell + cell + cell + cell + cell + cell + cell +
+							  cell + cell + cell + cell + cell + cell + cell + cell + cell +
+					 '<td style="width:4px; height:4px; font-size: 2pt;"></td>' +
+					 '</table>';
+				
+				document.getElementById("p2").innerHTML = t;
+			break;
+			
+			case 6:
+				t  = '<table style="border-collapse:collapse; border:0px solid #000000; text-align:center; ' +
+						'vertical-align:middle; padding:0; margin-left:auto; margin-right:auto; ' + 
+						'width:' + (18*q3+4) + 'px; height:' + (12*q3+4) + 'px;' +
+						'font-size:' + q3 + 'pt; font-weight:600;">' +
+				
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="5" style="width:' + q35 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c1"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c2"></td>' +
+					 '<td colspan="4" style="width:' + q34 + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="2" rowspan="3" style="width:' + q32 + 'px; height:' + q + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c3"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c4"></td>' +
+					 '<td rowspan="3" style="width:' + q31 + 'px; height:' + q + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c5"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c6"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c7"></td>' +
+					 '<td colspan="2" style="width:' + q32 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td style="width:' + q31 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c8"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c9"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c10"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c11"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="2" rowspan="3" style="width:' + q32 + 'px; height:' + q + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c12"></td>' +
+					 '<td style="width:' + q31 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="2" style="width:' + q32 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c13"></td>' +
+					 '<td rowspan="3" style="width:' + q31 + 'px; height:' + q + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c14"></td>' +
+					 '<td colspan="3" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c15"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c16"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0;">' +
+					 '<td colspan="5" rowspan="2" style="width:' + q35 + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="4" rowspan="2" style="width:' + q34 + 'px; height:' + q32 + 'px;"></td>' +
+					 side + '</tr>'+
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr>' + cell + cell + cell + cell + cell + cell + cell + cell + cell +
+							  cell + cell + cell + cell + cell + cell + cell + cell + cell +
+					 '<td style="width:4px; height:4px; font-size: 2pt;"></td>' +
+					 '</table>';
+			
+				document.getElementById("p2").innerHTML = t;
+			break;
+			
+			case 7:
+				t  = '<table style="border-collapse:collapse; border:0px solid #000000; text-align:center; ' +
+						'vertical-align:middle; padding:0; margin-left:auto; margin-right:auto; ' + 
+						'width:' + (18*q3+4) + 'px; height:' + (11*q3+4) + 'px;' +
+						'font-size:' + q3 + 'pt; font-weight:600;">' +
+				
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c1"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c2"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c3"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c4"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c5"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c6"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="6" rowspan="1" style="width:' + q36 + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c7"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c8"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c9"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c10"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c11"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c12"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c13"></td>' +
+					 '<td colspan="6" rowspan="1" style="width:' + q36 + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c14"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0; border:0;">' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c15"></td>' +
+					 '<td colspan="3" rowspan="3" style="' +
+						'width:' + q + 'px; height:' + q + 'px; border-radius:50%;" id="c16"></td>' +
+					 side + '</tr>' +
+					 
+					 '<tr style="padding:0; margin:0;">' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="2" style="width:' + q + 'px; height:' + q32 + 'px;"></td>' +
+					 side + '</tr>'+
+					 
+					 '<tr style="padding:0; margin:0;">' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 '<td colspan="3" rowspan="1" style="width:' + q + 'px; height:' + q31 + 'px;"></td>' +
+					 side + '</tr>'+
+					 
+					 '<tr>' + cell + cell + cell + cell + cell + cell + cell + cell + cell +
+							  cell + cell + cell + cell + cell + cell + cell + cell + cell +
+					 '<td style="width:4px; height:4px; font-size: 2pt;"></td>' +
+					 '</table>';
+				
+				document.getElementById("p2").innerHTML = t;
+			break;
+			
+			default:
+				start();
+				return;
+		}
+		/*console.log(t);*/
+	}
+	
+	</script>
+	<script language="javascript" type="text/javascript">
+	function closeWindow() {
+		location.assign("https://xalgol.github.io/Zahlenquadrat");
+		/*window.history.go(-2);*/
+	}
+	</script>
+</head>
+<body>
+<h3 style="text-align:center; color:blue;">Gedachte Zahl erraten</h3>
+<p id="p1"></p>
+<p id="p2"></p>
+<p id="p3" style="text-align:center; font-size:9pt;"></p>
+<div style="text-align:center; color:#777777;">
+	<input type="submit" value="&nbsp;" onclick="testcol()"
+			style="color:#ffffff; background-color:#ffffff; margin:0; border:0; font-size:9pt;" />·<input
+	 type="submit" value="&nbsp;" onclick="step1(0)"
+			style="color:#ffffff; background-color:#ffffff; margin:0; border:0; font-size:9pt;" />
+</div>
+<script>
+start();
+</script>
+<!-- <a href="javascript:window.open('','_self').close();">schliessen</a> -->
+<!-- <a href="javascript:closeWindow();">Close Window</a> -->
+</body>
+</html>
